@@ -89,6 +89,7 @@ struct Inner {
     /// Whether to go on in `target` (its messages, repeated ones included, keep flowing) or to
     /// hold before it.
     stay: bool,
+    authorization_after_service: bool,
     /// Run the whole session without holds, and charge until the vehicle itself is done.
     free_run: bool,
     real_timers: bool,
@@ -152,7 +153,19 @@ impl Inner {
     /// Whether entering `phase` is a place to hold: beyond the target, or at it when the
     /// vehicle is to hold before it.
     fn holds_at(&self, phase: Phase) -> bool {
-        phase > self.target || (phase == self.target && !self.stay)
+        let (phase_rank, target_rank) = (self.rank(phase), self.rank(self.target));
+        phase_rank > target_rank || (phase_rank == target_rank && !self.stay)
+    }
+
+    /// The position of `phase` in this session: DIN SPEC 70121 and ISO 15118-2 authorize after the service selection,
+    /// ISO 15118-20 before the service discovery.
+    fn rank(&self, phase: Phase) -> u8 {
+        let position = (phase as u8) * 2;
+        if self.authorization_after_service && phase == Phase::Authorization {
+            (Phase::Service as u8) * 2 + 1
+        } else {
+            position
+        }
     }
 }
 
@@ -180,6 +193,7 @@ impl EvLive {
                 held: false,
                 target: Phase::Setup,
                 stay: false,
+                authorization_after_service: false,
                 free_run: false,
                 real_timers: false,
                 stop_asked: false,
@@ -306,6 +320,11 @@ impl EvLive {
     /// draws (watts; negative when it feeds back).
     pub fn ac_present_power(&self) -> [f64; 3] {
         self.inner.lock().unwrap().ac_power
+    }
+
+    /// DIN SPEC 70121 and ISO 15118-2: the authorization phase comes after the service phase.
+    pub fn set_authorization_after_service(&self, after: bool) {
+        self.inner.lock().unwrap().authorization_after_service = after;
     }
 
     /// Called with every state the session enters, before its frame goes out. Blocks while the
@@ -543,6 +562,30 @@ mod tests {
         assert!(live.command(json!({ "cmd": "limits", "key": "no_such", "value": 1 })).is_err());
         assert!(live.command(json!({ "cmd": "limits", "key": "max_charge_current_a", "value": "high" })).is_err());
         assert_eq!(live.limits().max_charge_current_a, 55);
+    }
+
+    #[test]
+    fn din_and_iso2_authorize_after_the_service_phase() {
+        let live = EvLive::new(Limits::default(), 20, 1, false);
+        live.set_authorization_after_service(true);
+        live.command(json!({ "cmd": "advance", "to": "authorization" })).unwrap();
+        let other = live.clone();
+        let held = std::thread::spawn(move || {
+            assert!(!other.gate(State::AwaitSupportedAppProtocolRes));
+            other.gate(State::AwaitServiceDiscoveryRes)
+        });
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        assert_eq!(live.snapshot()["held"], false, "the service phase comes before the one we advance to");
+        let other = live.clone();
+        let held_auth = std::thread::spawn(move || other.gate(State::AwaitContractAuthenticationRes));
+        let started = std::time::Instant::now();
+        while !live.snapshot()["held"].as_bool().unwrap() {
+            assert!(started.elapsed().as_secs() < 5, "never held");
+        }
+        assert_eq!(live.snapshot()["phase"], "authorization");
+        live.command(json!({ "cmd": "run" })).unwrap();
+        assert!(held_auth.join().unwrap());
+        let _ = held.join();
     }
 
     #[test]

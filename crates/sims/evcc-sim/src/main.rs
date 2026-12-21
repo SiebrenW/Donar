@@ -145,6 +145,7 @@ fn run(interface: &str, settings: &Settings, control: Option<&str>) -> io::Resul
     let live = match control {
         Some(path) => {
             let live = EvLive::new(settings.limits, settings.start_soc, settings.time_scale, settings.stop_at_target_soc);
+            live.set_authorization_after_service(settings.protocol != Protocol::Iso20);
             sim_control::serve(std::path::Path::new(path), live.clone())?;
             Some(live)
         }

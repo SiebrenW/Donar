@@ -65,6 +65,7 @@ pub fn begin(ctx: &Arc<Ctx>, settings: Settings, target: Target, free_run: bool)
         return Err("a session is already running".into());
     }
     let live = EvLive::new(settings.limits, settings.start_soc, settings.time_scale, settings.stop_at_target_soc);
+    live.set_authorization_after_service(settings.protocol != SimProtocol::Iso20);
     if free_run {
         let _ = sim_control::Endpoint::command(&*live, json!({ "cmd": "run" }));
     }
