@@ -42,6 +42,7 @@ not know it was changed.
 | `replace` | `hex`: the whole frame |
 | `replace_payload` | `hex`: the payload behind a correct header |
 | `truncate` | `len` |
+| `replay` | `n`: the `n`th frame the vehicle wrote in this session (1 is the first) is sent instead: a valid message in the wrong place |
 | `session_id` | `hex` (8 bytes): the message is decoded with the protocol's codec, its SessionID changed and encoded again (DIN, ISO 15118-2, ISO 15118-20 common and DC messages) |
 
 `0x8001` is the SupportedAppProtocol messages and, in DIN and ISO 15118-2, every message; in ISO 15118-20 the common

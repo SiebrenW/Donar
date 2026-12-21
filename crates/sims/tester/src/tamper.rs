@@ -95,6 +95,8 @@ pub enum Fault {
     SessionId { hex: String },
     /// Only the first `len` bytes of the frame (header included).
     Truncate { len: usize },
+    /// The `n`th frame the vehicle wrote in this session (1 is the first) instead: a valid message, in the wrong place.
+    Replay { n: usize },
 }
 
 impl Fault {
@@ -108,6 +110,7 @@ impl Fault {
             Fault::ReplacePayload { .. } => "replace_payload",
             Fault::SessionId { .. } => "session_id",
             Fault::Truncate { .. } => "truncate",
+            Fault::Replay { .. } => "replay",
         }
     }
 }
@@ -157,6 +160,7 @@ struct State {
     silent_until: Option<Instant>,
     sent: u64,
     received: u64,
+    history: Vec<Vec<u8>>,
 }
 
 /// What the stream does with an outgoing frame once the rules have been applied.
@@ -169,13 +173,15 @@ impl Tamper {
     pub fn new(events: Arc<Events>) -> Arc<Self> {
         Arc::new(Self {
             events,
-            state: Mutex::new(State { protocol: Protocol::Iso20, rules: Vec::new(), injected: Vec::new(), silent: false, silent_until: None, sent: 0, received: 0 }),
+            state: Mutex::new(State { protocol: Protocol::Iso20, rules: Vec::new(), injected: Vec::new(), silent: false, silent_until: None, sent: 0, received: 0, history: Vec::new() }),
         })
     }
 
     /// The protocol of the session, which decides how messages are decoded for the payload edits.
     pub fn set_protocol(&self, protocol: Protocol) {
-        self.state.lock().unwrap().protocol = protocol;
+        let mut s = self.state.lock().unwrap();
+        s.protocol = protocol;
+        s.history.clear();
     }
 
     pub fn add(&self, rule: Rule) {
@@ -223,6 +229,8 @@ impl Tamper {
         let mut s = self.state.lock().unwrap();
         s.sent += 1;
         let number = s.sent;
+        let history = s.history.clone();
+        s.history.push(frame.to_vec());
         let silent = s.silent || s.silent_until.is_some_and(|t| Instant::now() < t);
         if silent {
             drop(s);
@@ -251,7 +259,7 @@ impl Tamper {
             return vec![Out::Send(frame.to_vec())];
         };
         let name = fault.name();
-        let outs = match apply(&fault, protocol, frame) {
+        let outs = match apply(&fault, protocol, frame, &history) {
             Ok(outs) => outs,
             Err(e) => {
                 self.events.push("tamper_failed", json!({ "n": number, "fault": name, "error": e }));
@@ -287,7 +295,7 @@ impl Tamper {
     }
 }
 
-fn apply(fault: &Fault, protocol: Protocol, frame: &[u8]) -> Result<Vec<Out>, String> {
+fn apply(fault: &Fault, protocol: Protocol, frame: &[u8], history: &[Vec<u8>]) -> Result<Vec<Out>, String> {
     Ok(match fault {
         Fault::Header(edit) => vec![Out::Send(edit.apply(frame))],
         Fault::Drop => Vec::new(),
@@ -311,6 +319,10 @@ fn apply(fault: &Fault, protocol: Protocol, frame: &[u8]) -> Result<Vec<Out>, St
             vec![Out::Send(out)]
         }
         Fault::Truncate { len } => vec![Out::Send(frame[..(*len).min(frame.len())].to_vec())],
+        Fault::Replay { n } => {
+            let earlier = n.checked_sub(1).and_then(|i| history.get(i)).ok_or("no such earlier frame")?;
+            vec![Out::Send(earlier.clone())]
+        }
     })
 }
 
@@ -494,6 +506,18 @@ mod tests {
         let expected: Vec<u8> = [&sap, &a, &c].into_iter().flatten().copied().collect();
         assert_eq!(read_all(&mut peer), expected);
         assert_eq!(tamper.pending_rules(), 0);
+    }
+
+    #[test]
+    fn replay_sends_an_earlier_frame_in_place_of_the_current_one() {
+        let tamper = Tamper::new(Events::new());
+        let (mut stream, mut peer) = pair(&tamper);
+        let (first, second, third) = (frame(0x8002, &[1]), frame(0x8002, &[2]), frame(0x8002, &[3]));
+        stream.write_all(&first).unwrap();
+        stream.write_all(&second).unwrap();
+        tamper.add(Rule { fault: Fault::Replay { n: 1 }, matching: Match::default(), times: 1 });
+        stream.write_all(&third).unwrap();
+        assert_eq!(read_all(&mut peer), [first.clone(), second, first].concat());
     }
 
     #[test]
