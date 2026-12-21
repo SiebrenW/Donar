@@ -46,6 +46,15 @@ macro_rules! rewrite {
     };
 }
 
+macro_rules! codes {
+    ($message:expr, $choice:ident, [$($variant:ident),* $(,)?]) => {
+        match $message {
+            $($choice::$variant(r) => Some((stringify!($variant), format!("{:?}", r.response_code))),)*
+            _ => None,
+        }
+    };
+}
+
 fn iso20_with_session_id(payload_type: u16, payload: &[u8], session_id: [u8; 8], arena: &Arena<'_>, out: &mut [u8]) -> Result<usize, String> {
     match payload_type {
         DC_MAINSTREAM => {
@@ -108,5 +117,93 @@ fn iso20_with_session_id(payload_type: u16, payload: &[u8], session_id: [u8; 8],
         }
         SAP => Err("the SupportedAppProtocol messages carry no SessionID".into()),
         other => Err(format!("no SessionID edit for payload type {other:#06x}")),
+    }
+}
+
+/// The name and the response code of a response, as the charger sent it, whatever the vehicle's state makes of it.
+pub fn response_code(protocol: Protocol, payload_type: u16, payload: &[u8]) -> Option<(&'static str, String)> {
+    let mut work = vec![0u8; 32 * 1024];
+    let arena = Arena::new(&mut work);
+    match protocol {
+        Protocol::Din => {
+            use din70121::def::BodyElementChoice as B;
+            let message = din70121::def::V2gMessage::decode(payload, &arena).ok()?;
+            codes!(
+                message.body.body_element?,
+                B,
+                [
+                    SessionSetupRes,
+                    ServiceDiscoveryRes,
+                    ServicePaymentSelectionRes,
+                    ContractAuthenticationRes,
+                    ChargeParameterDiscoveryRes,
+                    CableCheckRes,
+                    PreChargeRes,
+                    PowerDeliveryRes,
+                    CurrentDemandRes,
+                    WeldingDetectionRes,
+                    SessionStopRes
+                ]
+            )
+        }
+        Protocol::Iso2 => {
+            use iso15118_2::body::BodyElementChoice as B;
+            let message = iso15118_2::def::V2gMessage::decode(payload, &arena).ok()?;
+            codes!(
+                message.body.body_element?,
+                B,
+                [
+                    SessionSetupRes,
+                    ServiceDiscoveryRes,
+                    ServiceDetailRes,
+                    PaymentServiceSelectionRes,
+                    PaymentDetailsRes,
+                    AuthorizationRes,
+                    ChargeParameterDiscoveryRes,
+                    CableCheckRes,
+                    PreChargeRes,
+                    PowerDeliveryRes,
+                    CurrentDemandRes,
+                    WeldingDetectionRes,
+                    SessionStopRes
+                ]
+            )
+        }
+        Protocol::Iso20 => match payload_type {
+            DC_MAINSTREAM => {
+                use iso15118_20::dc::{Message as B, decode};
+                codes!(
+                    decode(payload, &arena).ok()?,
+                    B,
+                    [
+                        DcCableCheckRes,
+                        DcChargeLoopRes,
+                        DcChargeParameterDiscoveryRes,
+                        DcPreChargeRes,
+                        DcWeldingDetectionRes
+                    ]
+                )
+            }
+            MAINSTREAM => {
+                use iso15118_20::common::{Message as B, decode};
+                codes!(
+                    decode(payload, &arena).ok()?,
+                    B,
+                    [
+                        AuthorizationRes,
+                        AuthorizationSetupRes,
+                        MeteringConfirmationRes,
+                        PowerDeliveryRes,
+                        ScheduleExchangeRes,
+                        ServiceDetailRes,
+                        ServiceDiscoveryRes,
+                        ServiceSelectionRes,
+                        SessionSetupRes,
+                        SessionStopRes
+                    ]
+                )
+            }
+            _ => None,
+        },
     }
 }

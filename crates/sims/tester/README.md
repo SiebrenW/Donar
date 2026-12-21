@@ -51,7 +51,7 @@ messages are `0x8002` and the DC ones `0x8004`.
 ## Events
 
 `started`, `sdp`, `connected`, `tls`, `slac`, `finished` (`completed`, `outcome` or `error`); `tx_frame` (`n`, `payload_type`,
-`len`, `sent`, `fault`), `rx_frame` (`payload_type`, `len`, `header`), `rx_bad_header`, `tx_inject`, `tamper_failed`; and what
+`len`, `sent`, `fault`), `rx_frame` (`payload_type`, `len`, `header`), `rx_msg` (`msg`, `code`: the charger's response code, also when the vehicle does not expect that message), `rx_bad_header`, `tx_inject`, `tamper_failed`; and what
 the session machine logs: `msg_tx`, `msg_rx`, `state`, `response` (`protocol`, `msg`, `code`), `session_set_up`, `ended`,
 `violation`, `response_code_not_allowed`, `ignored`, `decode_failed`, `rx_payload`, and `record` (the debug text of any other).
 The `violation`, `response_code_not_allowed`, `ignored` and `decode_failed` events are the vehicle finding fault with the

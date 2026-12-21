@@ -74,6 +74,8 @@ fn a_wrong_session_id_is_refused_by_the_charger_and_ends_the_session() {
         assert!(events.iter().all(|e| e["event"] != "tamper_failed"), "{protocol}: {events:#?}");
         let refused = events.iter().any(|e| e["event"] == "response" && e["code"].as_str().is_some_and(|c| c.contains("UnknownSession")));
         assert!(refused, "{protocol}: {events:#?}");
+        let seen = events.iter().any(|e| e["event"] == "rx_msg" && e["code"].as_str().is_some_and(|c| c.contains("UnknownSession")));
+        assert!(seen, "{protocol}: the response code of the received frame: {events:#?}");
         assert_eq!(finished(&events)["completed"], false, "{protocol}");
     }
 }
