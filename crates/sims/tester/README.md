@@ -1,0 +1,65 @@
+# donar-tester
+
+A vehicle for testing a charger, controlled by another program. It runs one session at a time (DIN SPEC 70121, ISO 15118-2 or -20,
+with `evcc-sim`'s settings) and is meant to be the vehicle of a conformance test suite: it can be held at each phase, and
+what it sends can be made wrong.
+
+```sh
+donar-tester --interface eth1 --socket /run/donar-tester.sock
+```
+
+The control channel is a Unix socket speaking JSON lines. A request is `{"id": 1, "cmd": "...", ...}` and gets
+`{"id": 1, "ok": true, ...}` or `{"id": 1, "ok": false, "error": "..."}`. Events are pushed on the same connection as
+`{"event": "...", "seq": N, "t_ms": T, ...}` lines. One client at a time. The protocol version is 1 (`hello`).
+
+## Commands
+
+| cmd | arguments | what |
+|---|---|---|
+| `hello` | | version, protocols, interface |
+| `start` | `settings`, `address`, `free_run` | starts a session. `settings` is an `evcc-sim` settings object (protocol `din70121`, `iso15118-2`, `iso15118-20`, TLS, limits, `stop_after`, `pause_after`, `control_pilot_wire`, `slac`, ...). `address` (`[fe80::1]:50000`) skips the SECC discovery. Without `free_run` the session is held before its first message |
+| `live` | `command` | a command of the live state: `advance {to, stay}`, `run`, `stop`, `event {name: pause, renegotiate_services, renegotiate_schedule, pilot_emergency}`, `pilot {state}`, `limits {key, value}`, `measure` |
+| `tamper` | `rule` | adds a fault, see below |
+| `clear_tamper` | | removes all rules, injected bytes and silence |
+| `inject` | `hex` | raw bytes for the connection, sent while the session waits for the charger (not while it is held) |
+| `silence` | `on`, `ms` | the vehicle sends nothing (for `ms` milliseconds, or until `silence` off) |
+| `sdp` | `options` | a raw SECC discovery request: `security`, `transport` (the bytes, so invalid values work), `tries`, `interval_ms`, `wait_ms`, `client_port`, `header` (a header edit), `datagram` (hex, the whole request), `destination`. The reply lists what came back |
+| `status` | | `running`, the live state, frame counters, pending rules |
+| `events` | `cursor` | the events after a sequence number |
+| `shutdown` | | |
+
+## Faults
+
+`tamper` takes `{"fault": {...}, "match": {"payload_type": N, "skip": K}, "times": T}`: the fault is applied to the next `T`
+V2GTP frames the vehicle writes that match (after skipping `K` matching ones). A frame is the unit; the session machine does
+not know it was changed.
+
+| `fault.kind` | |
+|---|---|
+| `header` | `protocol_version`, `inverse_version`, `payload_type`, `payload_length` (`"zero"`, `"smaller"` (half), `"larger"` (+4 bytes), `{"set": n}`) |
+| `drop`, `duplicate` | |
+| `delay` | `ms` |
+| `replace` | `hex`: the whole frame |
+| `replace_payload` | `hex`: the payload behind a correct header |
+| `truncate` | `len` |
+| `session_id` | `hex` (8 bytes): the message is decoded with the protocol's codec, its SessionID changed and encoded again (DIN, ISO 15118-2, ISO 15118-20 common and DC messages) |
+
+`0x8001` is the SupportedAppProtocol messages and, in DIN and ISO 15118-2, every message; in ISO 15118-20 the common
+messages are `0x8002` and the DC ones `0x8004`.
+
+## Events
+
+`started`, `sdp`, `connected`, `tls`, `slac`, `finished` (`completed`, `outcome` or `error`); `tx_frame` (`n`, `payload_type`,
+`len`, `sent`, `fault`), `rx_frame` (`payload_type`, `len`, `header`), `rx_bad_header`, `tx_inject`, `tamper_failed`; and what
+the session machine logs: `msg_tx`, `msg_rx`, `state`, `response` (`protocol`, `msg`, `code`), `session_set_up`, `ended`,
+`violation`, `response_code_not_allowed`, `ignored`, `decode_failed`, `rx_payload`, and `record` (the debug text of any other).
+The `violation`, `response_code_not_allowed`, `ignored` and `decode_failed` events are the vehicle finding fault with the
+charger.
+
+## Not (yet) covered
+
+- A fault in a field other than the SessionID needs a typed edit per message. Until then use `replace_payload`.
+- SLAC at message level; `start` with `slac` runs the vehicle's own matching.
+- A frame the charger sends cannot be changed or dropped.
+- The control pilot is the wire of `evcc-sim` (`control_pilot_wire`: two files); the host that owns the real or simulated
+  pilot keeps them in step.

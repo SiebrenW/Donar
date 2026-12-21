@@ -245,6 +245,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "donar-tester"
+version = "0.1.0"
+dependencies = [
+ "control-pilot",
+ "din70121",
+ "evcc-core",
+ "evcc-linux",
+ "evcc-sim",
+ "evse-sim",
+ "exi",
+ "iso15118-2",
+ "iso15118-20",
+ "serde",
+ "serde_json",
+ "sim-control",
+ "v2gtp",
+]
+
+[[package]]
 name = "dyn-clone"
 version = "1.0.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"

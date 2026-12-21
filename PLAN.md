@@ -83,7 +83,7 @@ Independent checks exist against the Python `iso15118` library (-20 DC, AC, BPT,
 - Captures: the simulation page does not capture yet (the runs of the Scenarios tab do: the path of `capture.pcap` is in the result); the charger simulator does not disclose in the runner (the vehicle's secrets suffice); a Python-partner TLS run is decryptable only because our vehicle is the client.
 - Stopping a run (killing the runner would leave namespaces behind), saving an edited scenario to a file, several runs at once, authentication (localhost only).
 - The Scenarios tab keeps its plain form; SLAC and SDP are not phases to hold at, and SLAC in the simulation is untested.
-- Fault injection to drop the connection or delay a response.
+- Fault injection to drop the connection or delay a response in the simulators and the web page (`donar-tester` does it for a charger under test: see its README for what it covers and does not).
 - A browser test that clicks through a session (the browser tests check that the page builds, every choice can be made and no script errors); forms for PnC.
 
 ### CI

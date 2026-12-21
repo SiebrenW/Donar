@@ -139,6 +139,7 @@ The charger side is the mirror image: [`crates/evse/core`](crates/evse/core) is 
 | `crates/evcc/linux` | Linux adapter: sockets, OpenSSL, raw packet sockets, the QCA modem driver, the run loop |
 | `crates/codec/*` | EXI codecs generated from the standards' schemas (`exi-gen`), V2GTP/SDP, HomePlug MMEs; checked byte for byte against EXIficient |
 | `crates/sims/evcc-sim`, `evse-sim` | a simulated vehicle and charger (with fault injection) |
+| `crates/sims/tester` | `donar-tester`: the vehicle of a charger's conformance tests, on a control socket: a session held by phase, faults in what it sends (V2GTP header, drop, delay, wrong SessionID, silence, injected bytes), a raw SDP, everything reported as events. [Protocol](crates/sims/tester/README.md) |
 | `crates/sims/scenarios`, `web` | scenario runner in network namespaces, with interop runs against the Python `iso15118` library, and a web page to step through sessions |
 
 How the codec compares with EXIficient, OpenV2G and libcbv2g (round trip, speed, memory, code size): [crates/codec/exi-gen/benchmarks](crates/codec/exi-gen/benchmarks/RESULTS.md).
