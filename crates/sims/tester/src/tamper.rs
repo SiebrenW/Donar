@@ -106,7 +106,10 @@ pub enum Fault {
     /// Only the first `len` bytes of the frame (header included).
     Truncate { len: usize },
     /// A SessionStopReq (Terminate, or Pause) in the same session instead: the vehicle stops for a reason of its own.
-    SessionStop { pause: bool },
+    SessionStop {
+        #[serde(default)]
+        pause: bool,
+    },
     /// One field of the request changed (`service_id`, `payment_option`): decoded, changed and encoded again.
     Field { field: String, value: serde_json::Value },
     /// A SupportedAppProtocolReq with these offers instead (a whole new frame): another namespace, version or priority.
