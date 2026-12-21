@@ -24,6 +24,7 @@ The control channel is a Unix socket speaking JSON lines. A request is `{"id": 1
 | `inject` | `hex` | raw bytes for the connection, sent while the session waits for the charger (not while it is held) |
 | `silence` | `on`, `ms` | the vehicle sends nothing (for `ms` milliseconds, or until `silence` off) |
 | `sdp` | `options` | a raw SECC discovery request: `security`, `transport` (the bytes, so invalid values work), `tries`, `interval_ms`, `wait_ms`, `client_port`, `header` (a header edit), `datagram` (hex, the whole request), `destination`. The reply lists what came back |
+| `mme` | `steps`: a script of raw HomePlug messages for SLAC at message level: `{"listen_ms": N}` or a send `{"type": "parm_req"\|"start_atten_char"\|"sound"\|"atten_char_rsp"\|"match_req"\|"validate_req", "run_id": hex8, "num_sounds", "time_out", "cnt", "result", "timer", "evse": "learned"\|mac, "dst", "patch": [[offset, value]], "repeat", "interval_ms"}`. `patch` overwrites bytes of the message body (behind the 19 byte header: application type 0, security type 1). The reply lists every frame sent (`tx`) and received (`rx`, with the decoded `message`), the vehicle's MAC and the charger's (learned from CM_SLAC_PARM.CNF). Frames are also events `mme_tx` and `mme_rx` |
 | `status` | | `running`, the live state, frame counters, pending rules |
 | `events` | `cursor` | the events after a sequence number |
 | `shutdown` | | |

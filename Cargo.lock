@@ -256,6 +256,7 @@ dependencies = [
  "evcc-sim",
  "evse-sim",
  "exi",
+ "homeplug",
  "iso15118-2",
  "iso15118-20",
  "serde",

@@ -26,6 +26,7 @@ use sim_control::Endpoint;
 
 use crate::events::from_hex;
 use crate::link::{SdpOptions, sdp};
+use crate::mme;
 use crate::session::{Ctx, Target, begin};
 use crate::tamper::Rule;
 
@@ -149,6 +150,10 @@ fn command(ctx: &Arc<Ctx>, request: &Value) -> Result<Value, String> {
             let ifindex = evcc_linux::sdp::interface_index(&ctx.interface).map_err(|e| format!("{}: {e}", ctx.interface))?;
             let result = sdp(&ctx.interface, ifindex, &options).map_err(|e| e.to_string())?;
             Ok(result)
+        }
+        "mme" => {
+            let steps: Vec<mme::Step> = serde_json::from_value(request.get("steps").cloned().unwrap_or_default()).map_err(|e| format!("steps: {e}"))?;
+            mme::script(&ctx.interface, &ctx.events, &steps).map_err(|e| e.to_string())
         }
         "status" => {
             let (sent, received) = ctx.tamper.counts();

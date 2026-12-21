@@ -13,6 +13,7 @@ pub mod edit;
 pub mod debug_json;
 pub mod events;
 pub mod link;
+pub mod mme;
 pub mod protocol;
 pub mod record;
 pub mod server;
