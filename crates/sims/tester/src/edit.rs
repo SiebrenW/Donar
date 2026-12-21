@@ -271,6 +271,9 @@ pub fn with_field(protocol: Protocol, payload_type: u16, payload: &[u8], field: 
                         extra[1] = SelectedService { service_id: service_id.ok_or("service_id: a number")?, parameter_set_id: None };
                         r.selected_service_list = SelectedServiceList { selected_service: &extra };
                     }
+                    Some(B::CableCheckReq(r)) if field == "ev_error_code" => {
+                        r.dc_ev_status.ev_error_code = by_name!(value.as_str().unwrap_or_default(), din70121::types::DcEvErrorCode, [NoError, FailedRessTemperatureInhibit, FailedEvShiftPosition, FailedChargerConnectorLockFault, FailedEvressMalfunction, FailedChargingCurrentdifferential, FailedChargingVoltageOutOfRange, ReservedA, ReservedB, ReservedC, FailedChargingSystemIncompatibility, NoData]).ok_or("ev_error_code: a DcEvErrorCode name")?;
+                    }
                     Some(B::PowerDeliveryReq(r)) if field == "ev_error_code" => {
                         let code = by_name!(value.as_str().unwrap_or_default(), din70121::types::DcEvErrorCode, [NoError, FailedRessTemperatureInhibit, FailedEvShiftPosition, FailedChargerConnectorLockFault, FailedEvressMalfunction, FailedChargingCurrentdifferential, FailedChargingVoltageOutOfRange, ReservedA, ReservedB, ReservedC, FailedChargingSystemIncompatibility, NoData]).ok_or("ev_error_code: a DcEvErrorCode name")?;
                         match r.ev_power_delivery_parameter.as_mut() {
@@ -320,6 +323,9 @@ pub fn with_field(protocol: Protocol, payload_type: u16, payload: &[u8], field: 
                         extra[0] = r.selected_service_list.selected_service.first().copied().ok_or("no selected service")?;
                         extra[1] = SelectedService { service_id: service_id.ok_or("service_id: a number")?, parameter_set_id: None };
                         r.selected_service_list = SelectedServiceList { selected_service: &extra };
+                    }
+                    Some(B::CableCheckReq(r)) if field == "ev_error_code" => {
+                        r.dc_ev_status.ev_error_code = by_name!(value.as_str().unwrap_or_default(), iso15118_2::types::DcEvErrorCode, [NoError, FailedRessTemperatureInhibit, FailedEvShiftPosition, FailedChargerConnectorLockFault, FailedEvressMalfunction, FailedChargingCurrentdifferential, FailedChargingVoltageOutOfRange, ReservedA, ReservedB, ReservedC, FailedChargingSystemIncompatibility, NoData]).ok_or("ev_error_code: a DcEvErrorCode name")?;
                     }
                     Some(B::PowerDeliveryReq(r)) if field == "ev_error_code" => {
                         let code = by_name!(value.as_str().unwrap_or_default(), iso15118_2::types::DcEvErrorCode, [NoError, FailedRessTemperatureInhibit, FailedEvShiftPosition, FailedChargerConnectorLockFault, FailedEvressMalfunction, FailedChargingCurrentdifferential, FailedChargingVoltageOutOfRange, ReservedA, ReservedB, ReservedC, FailedChargingSystemIncompatibility, NoData]).ok_or("ev_error_code: a DcEvErrorCode name")?;

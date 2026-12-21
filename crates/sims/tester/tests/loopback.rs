@@ -201,6 +201,8 @@ fn a_field_of_a_request_can_be_changed() {
         ("din70121", "ChargeParameterDiscoveryReq", "ev_maximum_current", json!(-100)),
         ("iso15118-2", "ChargeParameterDiscoveryReq", "ev_maximum_current", json!(-100)),
         ("din70121", "PowerDeliveryReq", "ev_error_code", json!("FailedRessTemperatureInhibit")),
+        ("din70121", "CableCheckReq", "ev_error_code", json!("FailedEvShiftPosition")),
+        ("iso15118-2", "CableCheckReq", "ev_error_code", json!("NoData")),
         ("iso15118-2", "PowerDeliveryReq", "ev_error_code", json!("FailedChargingSystemIncompatibility")),
     ];
     for (protocol, message, field, value) in cases {
