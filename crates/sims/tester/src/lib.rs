@@ -10,6 +10,7 @@
 //! Everything that happens is an event ([`events`]); [`server`] is the JSON lines protocol that exposes it.
 
 pub mod edit;
+pub mod debug_json;
 pub mod events;
 pub mod link;
 pub mod protocol;

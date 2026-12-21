@@ -175,3 +175,13 @@ fn an_unknown_namespace_in_the_supported_app_protocol_request_gets_no_negotiatio
         assert!(answer.is_some_and(|e| e["code"].as_str().is_some_and(|c| c.contains("NoNegotiation"))), "{protocol}: {events:#?}");
     }
 }
+
+#[test]
+fn the_fields_of_every_response_are_reported() {
+    for protocol in ["din70121", "iso15118-2", "iso15118-20"] {
+        let events = session(protocol, Vec::new());
+        let discovery = events.iter().find(|e| e["event"] == "rx_msg" && e["msg"] == "ServiceDiscoveryRes");
+        let body = discovery.map(|e| &e["body"]);
+        assert!(body.is_some_and(|b| b.is_object() && b.get("response_code").is_some()), "{protocol}: {events:#?}");
+    }
+}

@@ -296,8 +296,11 @@ impl Tamper {
                     self.state.lock().unwrap().received += 1;
                     self.events.push("rx_frame", json!({ "payload_type": payload_type, "len": len, "header": hex(&buffer[..HEADER_LEN]) }));
                     let protocol = self.state.lock().unwrap().protocol;
-                    if let Some((msg, code, schema_id)) = edit::response_code(protocol, payload_type, &buffer[HEADER_LEN..consumed]) {
-                        self.events.push("rx_msg", json!({ "msg": msg, "code": code, "schema_id": schema_id }));
+                    if let Some(response) = edit::response_code(protocol, payload_type, &buffer[HEADER_LEN..consumed]) {
+                        self.events.push(
+                            "rx_msg",
+                            json!({ "msg": response.msg, "code": response.code, "schema_id": response.schema_id, "body": response.body }),
+                        );
                     }
                     buffer.drain(..consumed);
                 }

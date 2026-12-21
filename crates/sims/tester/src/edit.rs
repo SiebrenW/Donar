@@ -49,7 +49,12 @@ macro_rules! rewrite {
 macro_rules! codes {
     ($message:expr, $choice:ident, [$($variant:ident),* $(,)?]) => {
         match $message {
-            $($choice::$variant(r) => Some((stringify!($variant), format!("{:?}", r.response_code), None)),)*
+            $($choice::$variant(r) => Some(Response {
+                msg: stringify!($variant),
+                code: format!("{:?}", r.response_code),
+                schema_id: None,
+                body: crate::debug_json::parse(&format!("{:#?}", r)).ok(),
+            }),)*
             _ => None,
         }
     };
@@ -120,14 +125,22 @@ fn iso20_with_session_id(payload_type: u16, payload: &[u8], session_id: [u8; 8],
     }
 }
 
+/// A response of the charger, decoded: its name, response code and, for the three message sets, its fields as JSON.
+pub struct Response {
+    pub msg: &'static str,
+    pub code: String,
+    pub schema_id: Option<u8>,
+    pub body: Option<serde_json::Value>,
+}
+
 /// The name and the response code of a response, as the charger sent it, whatever the vehicle's state makes of it.
-pub fn response_code(protocol: Protocol, payload_type: u16, payload: &[u8]) -> Option<(&'static str, String, Option<u8>)> {
+pub fn response_code(protocol: Protocol, payload_type: u16, payload: &[u8]) -> Option<Response> {
     let mut work = vec![0u8; 32 * 1024];
     let arena = Arena::new(&mut work);
     if payload_type == SAP
         && let Ok(app_protocol::Message::SupportedAppProtocolRes(res)) = app_protocol::decode(payload, &arena)
     {
-        return Some(("SupportedAppProtocolRes", format!("{:?}", res.response_code), res.schema_id));
+        return Some(Response { msg: "SupportedAppProtocolRes", code: format!("{:?}", res.response_code), schema_id: res.schema_id, body: None });
     }
     match protocol {
         Protocol::Din => {
