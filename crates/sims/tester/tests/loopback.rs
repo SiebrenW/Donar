@@ -196,6 +196,12 @@ fn a_field_of_a_request_can_be_changed() {
         ("iso15118-2", "ServicePaymentSelectionReq", "extra_service_id", json!(77)),
         ("din70121", "ServicePaymentSelectionReq", "extra_service_id", json!(77)),
         ("iso15118-20", "ServiceSelectionReq", "service_id", json!(77)),
+        ("din70121", "ChargeParameterDiscoveryReq", "requested_energy_transfer", json!("AcSinglePhaseCore")),
+        ("iso15118-2", "ChargeParameterDiscoveryReq", "requested_energy_transfer", json!("AcSinglePhaseCore")),
+        ("din70121", "ChargeParameterDiscoveryReq", "ev_maximum_current", json!(-100)),
+        ("iso15118-2", "ChargeParameterDiscoveryReq", "ev_maximum_current", json!(-100)),
+        ("din70121", "PowerDeliveryReq", "ev_error_code", json!("FailedRessTemperatureInhibit")),
+        ("iso15118-2", "PowerDeliveryReq", "ev_error_code", json!("FailedChargingSystemIncompatibility")),
     ];
     for (protocol, message, field, value) in cases {
         let matching = Match { payload_type: None, message: Some(message.into()), skip: 0 };
@@ -203,5 +209,17 @@ fn a_field_of_a_request_can_be_changed() {
         let events = session(protocol, vec![rule]);
         assert!(events.iter().any(|e| e["event"] == "tx_frame" && e["fault"] == "field"), "{protocol} {field}: {events:#?}");
         assert!(events.iter().all(|e| e["event"] != "tamper_failed"), "{protocol} {field}: {events:#?}");
+    }
+}
+
+#[test]
+fn a_session_stop_request_can_take_the_place_of_any_request() {
+    for protocol in ["din70121", "iso15118-2", "iso15118-20"] {
+        let matching = Match { payload_type: None, message: None, skip: 2 };
+        let events = session(protocol, vec![Rule { fault: Fault::SessionStop { pause: false }, matching, times: 1 }]);
+        assert!(events.iter().any(|e| e["event"] == "tx_frame" && e["fault"] == "session_stop"), "{protocol}: {events:#?}");
+        assert!(events.iter().all(|e| e["event"] != "tamper_failed"), "{protocol}: {events:#?}");
+        let stopped = events.iter().any(|e| e["event"] == "rx_msg" && e["msg"] == "SessionStopRes");
+        assert!(stopped, "{protocol}: the charger answers the SessionStopReq: {events:#?}");
     }
 }

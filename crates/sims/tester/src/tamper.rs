@@ -105,6 +105,8 @@ pub enum Fault {
     SessionId { hex: String },
     /// Only the first `len` bytes of the frame (header included).
     Truncate { len: usize },
+    /// A SessionStopReq (Terminate, or Pause) in the same session instead: the vehicle stops for a reason of its own.
+    SessionStop { pause: bool },
     /// One field of the request changed (`service_id`, `payment_option`): decoded, changed and encoded again.
     Field { field: String, value: serde_json::Value },
     /// A SupportedAppProtocolReq with these offers instead (a whole new frame): another namespace, version or priority.
@@ -127,6 +129,7 @@ impl Fault {
             Fault::Replay { .. } => "replay",
             Fault::AppProtocols { .. } => "app_protocols",
             Fault::Field { .. } => "field",
+            Fault::SessionStop { .. } => "session_stop",
         }
     }
 }
@@ -348,6 +351,15 @@ fn apply(fault: &Fault, protocol: Protocol, frame: &[u8], history: &[Vec<u8>]) -
             vec![Out::Send(out)]
         }
         Fault::Truncate { len } => vec![Out::Send(frame[..(*len).min(frame.len())].to_vec())],
+        Fault::SessionStop { pause } => {
+            let payload_type = u16::from_be_bytes([frame[2], frame[3]]);
+            let (new_type, payload) = edit::session_stop(protocol, payload_type, &frame[HEADER_LEN..], *pause)?;
+            let mut out = frame[..HEADER_LEN].to_vec();
+            out[2..4].copy_from_slice(&new_type.to_be_bytes());
+            out[4..8].copy_from_slice(&(payload.len() as u32).to_be_bytes());
+            out.extend_from_slice(&payload);
+            vec![Out::Send(out)]
+        }
         Fault::Field { field, value } => {
             let payload_type = u16::from_be_bytes([frame[2], frame[3]]);
             let payload = edit::with_field(protocol, payload_type, &frame[HEADER_LEN..], field, value)?;

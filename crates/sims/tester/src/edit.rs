@@ -226,6 +226,17 @@ pub fn response_code(protocol: Protocol, payload_type: u16, payload: &[u8]) -> O
     }
 }
 
+
+
+macro_rules! by_name {
+    ($value:expr, $enum:path, [$($variant:ident),* $(,)?]) => {
+        match $value {
+            $(stringify!($variant) => Some(<$enum>::$variant),)*
+            _ => None,
+        }
+    };
+}
+
 /// The payload with one field of a request changed: `service_id` (a ServiceDetailReq, the selected service of a payment
 /// selection or an ISO 15118-20 ServiceSelectionReq), `extra_service_id` (a second selected service in a payment selection) or `payment_option` (`"Contract"` in a payment selection).
 pub fn with_field(protocol: Protocol, payload_type: u16, payload: &[u8], field: &str, value: &serde_json::Value) -> Result<Vec<u8>, String> {
@@ -236,6 +247,8 @@ pub fn with_field(protocol: Protocol, payload_type: u16, payload: &[u8], field: 
         match protocol {
             Protocol::Din => {
                 use din70121::def::BodyElementChoice as B;
+                use din70121::body::EvPowerDeliveryParameterChoice;
+                use din70121::body::EvChargeParameterChoice;
                 use din70121::types::{PaymentOption, SelectedService, SelectedServiceList};
                 let mut message = din70121::def::V2gMessage::decode(payload, &arena).map_err(|e| format!("decode: {e:?}"))?;
                 let service_id = value.as_u64().map(|v| v as u16);
@@ -258,6 +271,26 @@ pub fn with_field(protocol: Protocol, payload_type: u16, payload: &[u8], field: 
                         extra[1] = SelectedService { service_id: service_id.ok_or("service_id: a number")?, parameter_set_id: None };
                         r.selected_service_list = SelectedServiceList { selected_service: &extra };
                     }
+                    Some(B::PowerDeliveryReq(r)) if field == "ev_error_code" => {
+                        let code = by_name!(value.as_str().unwrap_or_default(), din70121::types::DcEvErrorCode, [NoError, FailedRessTemperatureInhibit, FailedEvShiftPosition, FailedChargerConnectorLockFault, FailedEvressMalfunction, FailedChargingCurrentdifferential, FailedChargingVoltageOutOfRange, ReservedA, ReservedB, ReservedC, FailedChargingSystemIncompatibility, NoData]).ok_or("ev_error_code: a DcEvErrorCode name")?;
+                        match r.ev_power_delivery_parameter.as_mut() {
+                            Some(EvPowerDeliveryParameterChoice::Dc(p)) => p.dc_ev_status.ev_error_code = code,
+                            _ => return Err("no DC EV status in this PowerDeliveryReq".into()),
+                        }
+                    }
+                    Some(B::ChargeParameterDiscoveryReq(r)) if field == "requested_energy_transfer" => {
+                        r.ev_requested_energy_transfer_type = by_name!(value.as_str().unwrap_or_default(), din70121::types::EvRequestedEnergyTransfer, [AcSinglePhaseCore, AcThreePhaseCore, DcCore, DcExtended, DcComboCore, DcUnique]).ok_or("requested_energy_transfer: an energy transfer mode name")?;
+                    }
+                    Some(B::ChargeParameterDiscoveryReq(r)) if field == "ev_maximum_current" => {
+                        let amps = value.as_i64().ok_or("ev_maximum_current: a number")? as i16;
+                        match &mut r.ev_charge_parameter {
+                            EvChargeParameterChoice::Dc(p) => {
+                                p.ev_maximum_current_limit.value = amps;
+                                p.ev_maximum_current_limit.multiplier = 0;
+                            }
+                            _ => return Err("no DC charge parameter in this request".into()),
+                        }
+                    }
                     Some(B::ServicePaymentSelectionReq(r)) if field == "payment_option" => r.selected_payment_option = option.ok_or("payment_option: Contract or ExternalPayment")?,
                     _ => return Err(format!("no {field} to edit in this message")),
                 }
@@ -265,6 +298,7 @@ pub fn with_field(protocol: Protocol, payload_type: u16, payload: &[u8], field: 
             }
             Protocol::Iso2 => {
                 use iso15118_2::body::BodyElementChoice as B;
+                use iso15118_2::body::{EvChargeParameterChoice, EvPowerDeliveryParameterChoice};
                 use iso15118_2::types::{PaymentOption, SelectedService, SelectedServiceList};
                 let mut message = iso15118_2::def::V2gMessage::decode(payload, &arena).map_err(|e| format!("decode: {e:?}"))?;
                 let service_id = value.as_u64().map(|v| v as u16);
@@ -286,6 +320,26 @@ pub fn with_field(protocol: Protocol, payload_type: u16, payload: &[u8], field: 
                         extra[0] = r.selected_service_list.selected_service.first().copied().ok_or("no selected service")?;
                         extra[1] = SelectedService { service_id: service_id.ok_or("service_id: a number")?, parameter_set_id: None };
                         r.selected_service_list = SelectedServiceList { selected_service: &extra };
+                    }
+                    Some(B::PowerDeliveryReq(r)) if field == "ev_error_code" => {
+                        let code = by_name!(value.as_str().unwrap_or_default(), iso15118_2::types::DcEvErrorCode, [NoError, FailedRessTemperatureInhibit, FailedEvShiftPosition, FailedChargerConnectorLockFault, FailedEvressMalfunction, FailedChargingCurrentdifferential, FailedChargingVoltageOutOfRange, ReservedA, ReservedB, ReservedC, FailedChargingSystemIncompatibility, NoData]).ok_or("ev_error_code: a DcEvErrorCode name")?;
+                        match r.ev_power_delivery_parameter.as_mut() {
+                            Some(EvPowerDeliveryParameterChoice::Dc(p)) => p.dc_ev_status.ev_error_code = code,
+                            _ => return Err("no DC EV status in this PowerDeliveryReq".into()),
+                        }
+                    }
+                    Some(B::ChargeParameterDiscoveryReq(r)) if field == "requested_energy_transfer" => {
+                        r.requested_energy_transfer_mode = by_name!(value.as_str().unwrap_or_default(), iso15118_2::types::EnergyTransferMode, [AcSinglePhaseCore, AcThreePhaseCore, DcCore, DcExtended, DcComboCore, DcUnique]).ok_or("requested_energy_transfer: an energy transfer mode name")?;
+                    }
+                    Some(B::ChargeParameterDiscoveryReq(r)) if field == "ev_maximum_current" => {
+                        let amps = value.as_i64().ok_or("ev_maximum_current: a number")? as i16;
+                        match &mut r.ev_charge_parameter {
+                            EvChargeParameterChoice::Dc(p) => {
+                                p.ev_maximum_current_limit.value = amps;
+                                p.ev_maximum_current_limit.multiplier = 0;
+                            }
+                            _ => return Err("no DC charge parameter in this request".into()),
+                        }
                     }
                     Some(B::PaymentServiceSelectionReq(r)) if field == "payment_option" => r.selected_payment_option = option.ok_or("payment_option: Contract or ExternalPayment")?,
                     _ => return Err(format!("no {field} to edit in this message")),
@@ -314,4 +368,100 @@ pub fn with_field(protocol: Protocol, payload_type: u16, payload: &[u8], field: 
     };
     out.truncate(n);
     Ok(out)
+}
+
+macro_rules! header_of {
+    ($message:expr, [$($variant:ident),* $(,)?]) => {
+        match $message {
+            $(Message::$variant(m) => m.header,)*
+        }
+    };
+}
+
+/// A SessionStopReq in place of the request `payload`, in the same session: the payload type of the result and the payload.
+pub fn session_stop(protocol: Protocol, payload_type: u16, payload: &[u8], pause: bool) -> Result<(u16, Vec<u8>), String> {
+    let mut work = vec![0u8; 32 * 1024];
+    let mut out = vec![0u8; 4 * 1024];
+    let arena = Arena::new(&mut work);
+    let (new_type, n) = match protocol {
+        Protocol::Din => {
+            use din70121::def::BodyElementChoice as B;
+            let mut message = din70121::def::V2gMessage::decode(payload, &arena).map_err(|e| format!("decode: {e:?}"))?;
+            message.body.body_element = Some(B::SessionStopReq(din70121::body::SessionStop {}));
+            (payload_type, message.encode(&mut out).map_err(|e| format!("encode: {e:?}"))?)
+        }
+        Protocol::Iso2 => {
+            use iso15118_2::body::{BodyElementChoice as B, SessionStopReq};
+            use iso15118_2::types::ChargingSession;
+            let mut message = iso15118_2::def::V2gMessage::decode(payload, &arena).map_err(|e| format!("decode: {e:?}"))?;
+            let charging_session = if pause { ChargingSession::Pause } else { ChargingSession::Terminate };
+            message.body.body_element = Some(B::SessionStopReq(SessionStopReq { charging_session }));
+            (payload_type, message.encode(&mut out).map_err(|e| format!("encode: {e:?}"))?)
+        }
+        Protocol::Iso20 => {
+            use iso15118_20::common::{ChargingSession, SessionStopReq};
+            let header = match payload_type {
+                DC_MAINSTREAM => {
+                    use iso15118_20::dc::{Message, decode};
+                    let message = decode(payload, &arena).map_err(|e| format!("decode: {e:?}"))?;
+                    header_of!(
+                        message,
+                        [
+                            DcCableCheckReq,
+                            DcCableCheckRes,
+                            DcChargeLoopReq,
+                            DcChargeLoopRes,
+                            DcChargeParameterDiscoveryReq,
+                            DcChargeParameterDiscoveryRes,
+                            DcPreChargeReq,
+                            DcPreChargeRes,
+                            DcWeldingDetectionReq,
+                            DcWeldingDetectionRes
+                        ]
+                    )
+                }
+                MAINSTREAM => {
+                    use iso15118_20::common::{Message, decode};
+                    let message = decode(payload, &arena).map_err(|e| format!("decode: {e:?}"))?;
+                    header_of!(
+                        message,
+                        [
+                            AuthorizationReq,
+                            AuthorizationRes,
+                            AuthorizationSetupReq,
+                            AuthorizationSetupRes,
+                            CertificateInstallationReq,
+                            CertificateInstallationRes,
+                            MeteringConfirmationReq,
+                            MeteringConfirmationRes,
+                            PowerDeliveryReq,
+                            PowerDeliveryRes,
+                            ScheduleExchangeReq,
+                            ScheduleExchangeRes,
+                            ServiceDetailReq,
+                            ServiceDetailRes,
+                            ServiceDiscoveryReq,
+                            ServiceDiscoveryRes,
+                            ServiceSelectionReq,
+                            ServiceSelectionRes,
+                            SessionSetupReq,
+                            SessionSetupRes,
+                            SessionStopReq,
+                            SessionStopRes,
+                            VehicleCheckInReq,
+                            VehicleCheckInRes,
+                            VehicleCheckOutReq,
+                            VehicleCheckOutRes
+                        ]
+                    )
+                }
+                other => return Err(format!("no SessionStopReq in place of payload type {other:#06x}")),
+            };
+            let charging_session = if pause { ChargingSession::Pause } else { ChargingSession::Terminate };
+            let message = SessionStopReq { header, charging_session, ev_termination_code: None, ev_termination_explanation: None };
+            (MAINSTREAM, message.encode(&mut out).map_err(|e| format!("encode: {e:?}"))?)
+        }
+    };
+    out.truncate(n);
+    Ok((new_type, out))
 }
