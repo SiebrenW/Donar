@@ -121,7 +121,7 @@ pub fn script(interface: &str, events: &Events, steps: &[Step]) -> io::Result<Va
                         "sound" => (Message::MnbcSound { cnt: send.cnt.unwrap_or(0), run_id: run_id(&send.run_id)?, rnd: [0x5a; 16] }, BROADCAST),
                         "atten_char_rsp" => {
                             let e = target(&evse)?;
-                            (Message::AttenCharRsp { source: e, run_id: run_id(&send.run_id)?, result: send.result.unwrap_or(0) }, e)
+                            (Message::AttenCharRsp { source: own, run_id: run_id(&send.run_id)?, result: send.result.unwrap_or(0) }, e)
                         }
                         "match_req" => {
                             let e = target(&evse)?;
