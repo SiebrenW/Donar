@@ -225,3 +225,81 @@ pub fn response_code(protocol: Protocol, payload_type: u16, payload: &[u8]) -> O
         },
     }
 }
+
+/// The payload with one field of a request changed: `service_id` (a ServiceDetailReq, the selected service of a payment
+/// selection or an ISO 15118-20 ServiceSelectionReq) or `payment_option` (`"Contract"` in a payment selection).
+pub fn with_field(protocol: Protocol, payload_type: u16, payload: &[u8], field: &str, value: &serde_json::Value) -> Result<Vec<u8>, String> {
+    let mut work = vec![0u8; 32 * 1024];
+    let mut out = vec![0u8; 16 * 1024];
+    let n = {
+        let arena = Arena::new(&mut work);
+        match protocol {
+            Protocol::Din => {
+                use din70121::def::BodyElementChoice as B;
+                use din70121::types::{PaymentOption, SelectedService, SelectedServiceList};
+                let mut message = din70121::def::V2gMessage::decode(payload, &arena).map_err(|e| format!("decode: {e:?}"))?;
+                let service_id = value.as_u64().map(|v| v as u16);
+                let option = value.as_str().and_then(|v| match v {
+                    "Contract" => Some(PaymentOption::Contract),
+                    "ExternalPayment" => Some(PaymentOption::ExternalPayment),
+                    _ => None,
+                });
+                let mut chosen = [SelectedService { service_id: 0, parameter_set_id: None }];
+                match message.body.body_element.as_mut() {
+                    Some(B::ServiceDetailReq(r)) if field == "service_id" => r.service_id = service_id.ok_or("service_id: a number")?,
+                    Some(B::ServicePaymentSelectionReq(r)) if field == "service_id" => {
+                        chosen[0] = r.selected_service_list.selected_service.first().copied().ok_or("no selected service")?;
+                        chosen[0].service_id = service_id.ok_or("service_id: a number")?;
+                        r.selected_service_list = SelectedServiceList { selected_service: &chosen };
+                    }
+                    Some(B::ServicePaymentSelectionReq(r)) if field == "payment_option" => r.selected_payment_option = option.ok_or("payment_option: Contract or ExternalPayment")?,
+                    _ => return Err(format!("no {field} to edit in this message")),
+                }
+                message.encode(&mut out).map_err(|e| format!("encode: {e:?}"))?
+            }
+            Protocol::Iso2 => {
+                use iso15118_2::body::BodyElementChoice as B;
+                use iso15118_2::types::{PaymentOption, SelectedService, SelectedServiceList};
+                let mut message = iso15118_2::def::V2gMessage::decode(payload, &arena).map_err(|e| format!("decode: {e:?}"))?;
+                let service_id = value.as_u64().map(|v| v as u16);
+                let option = value.as_str().and_then(|v| match v {
+                    "Contract" => Some(PaymentOption::Contract),
+                    "ExternalPayment" => Some(PaymentOption::ExternalPayment),
+                    _ => None,
+                });
+                let mut chosen = [SelectedService { service_id: 0, parameter_set_id: None }];
+                match message.body.body_element.as_mut() {
+                    Some(B::ServiceDetailReq(r)) if field == "service_id" => r.service_id = service_id.ok_or("service_id: a number")?,
+                    Some(B::PaymentServiceSelectionReq(r)) if field == "service_id" => {
+                        chosen[0] = r.selected_service_list.selected_service.first().copied().ok_or("no selected service")?;
+                        chosen[0].service_id = service_id.ok_or("service_id: a number")?;
+                        r.selected_service_list = SelectedServiceList { selected_service: &chosen };
+                    }
+                    Some(B::PaymentServiceSelectionReq(r)) if field == "payment_option" => r.selected_payment_option = option.ok_or("payment_option: Contract or ExternalPayment")?,
+                    _ => return Err(format!("no {field} to edit in this message")),
+                }
+                message.encode(&mut out).map_err(|e| format!("encode: {e:?}"))?
+            }
+            Protocol::Iso20 => {
+                if payload_type != MAINSTREAM || field != "service_id" {
+                    return Err(format!("no {field} to edit in payload type {payload_type:#06x}"));
+                }
+                use iso15118_20::common::{Message, decode};
+                let service_id = value.as_u64().ok_or("service_id: a number")? as u16;
+                match decode(payload, &arena).map_err(|e| format!("decode: {e:?}"))? {
+                    Message::ServiceDetailReq(mut m) => {
+                        m.service_id = service_id;
+                        m.encode(&mut out).map_err(|e| format!("encode: {e:?}"))?
+                    }
+                    Message::ServiceSelectionReq(mut m) => {
+                        m.selected_energy_transfer_service.service_id = service_id;
+                        m.encode(&mut out).map_err(|e| format!("encode: {e:?}"))?
+                    }
+                    _ => return Err("no service_id to edit in this message".into()),
+                }
+            }
+        }
+    };
+    out.truncate(n);
+    Ok(out)
+}

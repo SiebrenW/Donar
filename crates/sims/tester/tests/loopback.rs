@@ -185,3 +185,20 @@ fn the_fields_of_every_response_are_reported() {
         assert!(body.is_some_and(|b| b.is_object() && b.get("response_code").is_some()), "{protocol}: {events:#?}");
     }
 }
+
+#[test]
+fn a_field_of_a_request_can_be_changed() {
+    let cases = [
+        ("din70121", 3, "payment_option", json!("Contract")),
+        ("iso15118-2", 3, "payment_option", json!("Contract")),
+        ("din70121", 3, "service_id", json!(77)),
+        ("iso15118-2", 3, "service_id", json!(77)),
+        ("iso15118-20", 6, "service_id", json!(77)),
+    ];
+    for (protocol, skip, field, value) in cases {
+        let rule = Rule { fault: Fault::Field { field: field.into(), value }, matching: Match { payload_type: None, skip }, times: 1 };
+        let events = session(protocol, vec![rule]);
+        assert!(events.iter().any(|e| e["event"] == "tx_frame" && e["fault"] == "field"), "{protocol} {field}: {events:#?}");
+        assert!(events.iter().all(|e| e["event"] != "tamper_failed"), "{protocol} {field}: {events:#?}");
+    }
+}

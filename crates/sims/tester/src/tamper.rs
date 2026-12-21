@@ -105,6 +105,8 @@ pub enum Fault {
     SessionId { hex: String },
     /// Only the first `len` bytes of the frame (header included).
     Truncate { len: usize },
+    /// One field of the request changed (`service_id`, `payment_option`): decoded, changed and encoded again.
+    Field { field: String, value: serde_json::Value },
     /// A SupportedAppProtocolReq with these offers instead (a whole new frame): another namespace, version or priority.
     AppProtocols { offers: Vec<Offer> },
     /// The `n`th frame the vehicle wrote in this session (1 is the first) instead: a valid message, in the wrong place.
@@ -124,6 +126,7 @@ impl Fault {
             Fault::Truncate { .. } => "truncate",
             Fault::Replay { .. } => "replay",
             Fault::AppProtocols { .. } => "app_protocols",
+            Fault::Field { .. } => "field",
         }
     }
 }
@@ -282,7 +285,7 @@ impl Tamper {
         let sent: usize = outs.iter().map(|o| if let Out::Send(b) = o { b.len() } else { 0 }).sum();
         self.events.push(
             "tx_frame",
-            json!({ "n": number, "payload_type": payload_type, "len": frame.len(), "sent": sent > 0, "sent_len": sent, "fault": name }),
+            json!({ "n": number, "payload_type": payload_type, "len": frame.len(), "sent": sent > 0, "sent_len": sent, "fault": name, "frame": hex(frame) }),
         );
         outs
     }
@@ -339,6 +342,14 @@ fn apply(fault: &Fault, protocol: Protocol, frame: &[u8], history: &[Vec<u8>]) -
             vec![Out::Send(out)]
         }
         Fault::Truncate { len } => vec![Out::Send(frame[..(*len).min(frame.len())].to_vec())],
+        Fault::Field { field, value } => {
+            let payload_type = u16::from_be_bytes([frame[2], frame[3]]);
+            let payload = edit::with_field(protocol, payload_type, &frame[HEADER_LEN..], field, value)?;
+            let mut out = frame[..HEADER_LEN].to_vec();
+            out[4..8].copy_from_slice(&(payload.len() as u32).to_be_bytes());
+            out.extend_from_slice(&payload);
+            vec![Out::Send(out)]
+        }
         Fault::AppProtocols { offers } => {
             let list: Vec<app_protocol::AppProtocol<'_>> = offers
                 .iter()
