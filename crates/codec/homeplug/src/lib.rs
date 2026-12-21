@@ -31,10 +31,9 @@ pub const GROUPS: usize = 58;
 pub mod mmtype {
     pub const SET_KEY_REQ: u16 = 0x6008;
     pub const SET_KEY_CNF: u16 = 0x6009;
-    /// CM_VALIDATE.REQ / .CNF (Tables A.5, A.6): the base is 0x6044 in the HomePlug MME
-    /// numbering that open implementations use; ISO 15118-3 only refers to the HomePlug spec.
-    pub const VALIDATE_REQ: u16 = 0x6044;
-    pub const VALIDATE_CNF: u16 = 0x6045;
+    /// CM_VALIDATE.REQ / .CNF (ISO 15118-3 Tables A.5, A.6): base 0x6078, the numbering the SECC uses.
+    pub const VALIDATE_REQ: u16 = 0x6078;
+    pub const VALIDATE_CNF: u16 = 0x6079;
     /// CM_ATTEN_PROFILE.IND (HomePlug Green PHY 11.5.60): the EVSE's modem hands the host the profile of one sound.
     /// The base is 0x6084; the message never goes over the powerline.
     pub const ATTEN_PROFILE_IND: u16 = 0x6086;
