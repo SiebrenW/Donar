@@ -124,10 +124,10 @@ fn iso20_with_session_id(payload_type: u16, payload: &[u8], session_id: [u8; 8],
 pub fn response_code(protocol: Protocol, payload_type: u16, payload: &[u8]) -> Option<(&'static str, String, Option<u8>)> {
     let mut work = vec![0u8; 32 * 1024];
     let arena = Arena::new(&mut work);
-    if payload_type == SAP {
-        if let Ok(app_protocol::Message::SupportedAppProtocolRes(res)) = app_protocol::decode(payload, &arena) {
-            return Some(("SupportedAppProtocolRes", format!("{:?}", res.response_code), res.schema_id));
-        }
+    if payload_type == SAP
+        && let Ok(app_protocol::Message::SupportedAppProtocolRes(res)) = app_protocol::decode(payload, &arena)
+    {
+        return Some(("SupportedAppProtocolRes", format!("{:?}", res.response_code), res.schema_id));
     }
     match protocol {
         Protocol::Din => {
