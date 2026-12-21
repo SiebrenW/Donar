@@ -13,6 +13,7 @@ evcc-linux = { path = "../../evcc/linux" }
 control-pilot = { path = "../../pilot" }
 v2gtp = { path = "../../codec/v2gtp" }
 exi = { path = "../../codec/exi" }
+app-protocol = { path = "../../codec/app-protocol" }
 din70121 = { path = "../../codec/din70121" }
 iso15118-2 = { path = "../../codec/iso15118-2" }
 iso15118-20 = { path = "../../codec/iso15118-20" }

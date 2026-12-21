@@ -42,6 +42,7 @@ not know it was changed.
 | `replace` | `hex`: the whole frame |
 | `replace_payload` | `hex`: the payload behind a correct header |
 | `truncate` | `len` |
+| `app_protocols` | `offers`: a list of `{namespace, major, minor, schema_id, priority}`: a SupportedAppProtocolReq with these offers is sent instead of the frame |
 | `replay` | `n`: the `n`th frame the vehicle wrote in this session (1 is the first) is sent instead: a valid message in the wrong place |
 | `session_id` | `hex` (8 bytes): the message is decoded with the protocol's codec, its SessionID changed and encoded again (DIN, ISO 15118-2, ISO 15118-20 common and DC messages) |
 
@@ -51,7 +52,7 @@ messages are `0x8002` and the DC ones `0x8004`.
 ## Events
 
 `started`, `sdp`, `connected`, `tls`, `slac`, `finished` (`completed`, `outcome` or `error`); `tx_frame` (`n`, `payload_type`,
-`len`, `sent`, `fault`), `rx_frame` (`payload_type`, `len`, `header`), `rx_msg` (`msg`, `code`: the charger's response code, also when the vehicle does not expect that message), `rx_bad_header`, `tx_inject`, `tamper_failed`; and what
+`len`, `sent`, `fault`), `rx_frame` (`payload_type`, `len`, `header`), `rx_msg` (`msg`, `code`, `schema_id` for the SupportedAppProtocolRes: the charger's response code, also when the vehicle does not expect that message), `rx_bad_header`, `tx_inject`, `tamper_failed`; and what
 the session machine logs: `msg_tx`, `msg_rx`, `state`, `response` (`protocol`, `msg`, `code`), `session_set_up`, `ended`,
 `violation`, `response_code_not_allowed`, `ignored`, `decode_failed`, `rx_payload`, and `record` (the debug text of any other).
 The `violation`, `response_code_not_allowed`, `ignored` and `decode_failed` events are the vehicle finding fault with the

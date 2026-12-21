@@ -248,6 +248,7 @@ dependencies = [
 name = "donar-tester"
 version = "0.1.0"
 dependencies = [
+ "app-protocol",
  "control-pilot",
  "din70121",
  "evcc-core",

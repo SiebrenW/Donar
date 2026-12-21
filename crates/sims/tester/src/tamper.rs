@@ -76,6 +76,16 @@ impl HeaderEdit {
     }
 }
 
+/// One entry of the SupportedAppProtocolReq of an `app_protocols` fault.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Offer {
+    pub namespace: String,
+    pub major: u32,
+    pub minor: u32,
+    pub schema_id: u8,
+    pub priority: u8,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Fault {
@@ -95,6 +105,8 @@ pub enum Fault {
     SessionId { hex: String },
     /// Only the first `len` bytes of the frame (header included).
     Truncate { len: usize },
+    /// A SupportedAppProtocolReq with these offers instead (a whole new frame): another namespace, version or priority.
+    AppProtocols { offers: Vec<Offer> },
     /// The `n`th frame the vehicle wrote in this session (1 is the first) instead: a valid message, in the wrong place.
     Replay { n: usize },
 }
@@ -111,6 +123,7 @@ impl Fault {
             Fault::SessionId { .. } => "session_id",
             Fault::Truncate { .. } => "truncate",
             Fault::Replay { .. } => "replay",
+            Fault::AppProtocols { .. } => "app_protocols",
         }
     }
 }
@@ -283,8 +296,8 @@ impl Tamper {
                     self.state.lock().unwrap().received += 1;
                     self.events.push("rx_frame", json!({ "payload_type": payload_type, "len": len, "header": hex(&buffer[..HEADER_LEN]) }));
                     let protocol = self.state.lock().unwrap().protocol;
-                    if let Some((msg, code)) = edit::response_code(protocol, payload_type, &buffer[HEADER_LEN..consumed]) {
-                        self.events.push("rx_msg", json!({ "msg": msg, "code": code }));
+                    if let Some((msg, code, schema_id)) = edit::response_code(protocol, payload_type, &buffer[HEADER_LEN..consumed]) {
+                        self.events.push("rx_msg", json!({ "msg": msg, "code": code, "schema_id": schema_id }));
                     }
                     buffer.drain(..consumed);
                 }
@@ -323,6 +336,24 @@ fn apply(fault: &Fault, protocol: Protocol, frame: &[u8], history: &[Vec<u8>]) -
             vec![Out::Send(out)]
         }
         Fault::Truncate { len } => vec![Out::Send(frame[..(*len).min(frame.len())].to_vec())],
+        Fault::AppProtocols { offers } => {
+            let list: Vec<app_protocol::AppProtocol<'_>> = offers
+                .iter()
+                .map(|o| app_protocol::AppProtocol {
+                    protocol_namespace: &o.namespace,
+                    version_number_major: o.major,
+                    version_number_minor: o.minor,
+                    schema_id: o.schema_id,
+                    priority: o.priority,
+                })
+                .collect();
+            let message = app_protocol::SupportedAppProtocolReq { app_protocol: &list };
+            let mut out = vec![0u8; 4096];
+            let len = message.encode(&mut out[HEADER_LEN..]).map_err(|e| format!("encode: {e:?}"))?;
+            v2gtp::write_header(&mut out, v2gtp::PayloadType::SAP, len).map_err(|_| "buffer")?;
+            out.truncate(HEADER_LEN + len);
+            vec![Out::Send(out)]
+        }
         Fault::Replay { n } => {
             let earlier = n.checked_sub(1).and_then(|i| history.get(i)).ok_or("no such earlier frame")?;
             vec![Out::Send(earlier.clone())]

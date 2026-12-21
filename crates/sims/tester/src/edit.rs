@@ -49,7 +49,7 @@ macro_rules! rewrite {
 macro_rules! codes {
     ($message:expr, $choice:ident, [$($variant:ident),* $(,)?]) => {
         match $message {
-            $($choice::$variant(r) => Some((stringify!($variant), format!("{:?}", r.response_code))),)*
+            $($choice::$variant(r) => Some((stringify!($variant), format!("{:?}", r.response_code), None)),)*
             _ => None,
         }
     };
@@ -121,9 +121,14 @@ fn iso20_with_session_id(payload_type: u16, payload: &[u8], session_id: [u8; 8],
 }
 
 /// The name and the response code of a response, as the charger sent it, whatever the vehicle's state makes of it.
-pub fn response_code(protocol: Protocol, payload_type: u16, payload: &[u8]) -> Option<(&'static str, String)> {
+pub fn response_code(protocol: Protocol, payload_type: u16, payload: &[u8]) -> Option<(&'static str, String, Option<u8>)> {
     let mut work = vec![0u8; 32 * 1024];
     let arena = Arena::new(&mut work);
+    if payload_type == SAP {
+        if let Ok(app_protocol::Message::SupportedAppProtocolRes(res)) = app_protocol::decode(payload, &arena) {
+            return Some(("SupportedAppProtocolRes", format!("{:?}", res.response_code), res.schema_id));
+        }
+    }
     match protocol {
         Protocol::Din => {
             use din70121::def::BodyElementChoice as B;

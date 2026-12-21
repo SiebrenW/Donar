@@ -164,3 +164,14 @@ fn a_session_is_held_until_it_is_told_to_run() {
     let events = wait_until_finished(&ctx);
     assert_eq!(finished(&events)["completed"], true);
 }
+
+#[test]
+fn an_unknown_namespace_in_the_supported_app_protocol_request_gets_no_negotiation() {
+    let offer = donar_tester::tamper::Offer { namespace: "urn:example:unknown".into(), major: 1, minor: 0, schema_id: 1, priority: 1 };
+    let rule = Rule { fault: Fault::AppProtocols { offers: vec![offer] }, matching: Match { payload_type: None, skip: 0 }, times: 1 };
+    for protocol in ["din70121", "iso15118-2", "iso15118-20"] {
+        let events = session(protocol, vec![rule.clone()]);
+        let answer = events.iter().find(|e| e["event"] == "rx_msg" && e["msg"] == "SupportedAppProtocolRes");
+        assert!(answer.is_some_and(|e| e["code"].as_str().is_some_and(|c| c.contains("NoNegotiation"))), "{protocol}: {events:#?}");
+    }
+}
