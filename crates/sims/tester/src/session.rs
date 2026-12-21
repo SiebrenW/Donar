@@ -109,15 +109,18 @@ fn run(ctx: &Arc<Ctx>, settings: &Settings, target: &Target, live: &Arc<EvLive>)
     while let (Outcome::Ended(EndReason::Paused(resume)), Some(ms)) = (outcome, settings.resume_after_ms) {
         ctx.events.push("paused", json!({ "session_id": crate::events::hex(&resume.session_id), "resume_in_ms": ms }));
         std::thread::sleep(std::time::Duration::from_millis(ms.into()));
-        if settings.slac {
-            // The charger ended the logical network with the pause: the vehicle matches again before it reconnects.
-            match run_slac(ctx, settings)? {
-                evcc_core::slac::Outcome::Matched { .. } => ctx.events.push("slac", json!({ "outcome": "matched", "resumed": true })),
-                other => {
-                    ctx.events.push("slac", json!({ "outcome": format!("{other:?}"), "resumed": true }));
-                    return Err(io::Error::other(format!("slac: {other:?}")));
+        if let Some(dir) = &settings.control_pilot_wire {
+            // The link resumes with the key of the paused session, there is no new match: the charger wakes the vehicle with
+            // 5 % again (B1 to B2) and the vehicle reconnects.
+            let file = std::path::Path::new(dir).join("evse");
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+            while std::fs::read_to_string(&file).map(|text| text.trim() != "5").unwrap_or(true) {
+                if std::time::Instant::now() > deadline {
+                    return Err(io::Error::new(io::ErrorKind::TimedOut, "the charger did not offer 5 % again after the pause"));
                 }
+                std::thread::sleep(std::time::Duration::from_millis(20));
             }
+            ctx.events.push("wake", json!({ "pilot": "5" }));
         }
         outcome = attempt(ctx, ifindex, settings, target, Some(resume), None, live)?;
     }
