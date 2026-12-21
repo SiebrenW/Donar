@@ -62,7 +62,7 @@ fn a_session_of_each_protocol_runs_to_its_end() {
 /// The third frame of a session is the first request after SessionSetup (the first is the application protocol
 /// handshake, the second SessionSetupReq).
 fn session_id_fault() -> Rule {
-    Rule { fault: Fault::SessionId { hex: "0102030405060708".into() }, matching: Match { payload_type: None, skip: 2 }, times: 1 }
+    Rule { fault: Fault::SessionId { hex: "0102030405060708".into() }, matching: Match { payload_type: None, message: None, skip: 2 }, times: 1 }
 }
 
 #[test]
@@ -168,7 +168,7 @@ fn a_session_is_held_until_it_is_told_to_run() {
 #[test]
 fn an_unknown_namespace_in_the_supported_app_protocol_request_gets_no_negotiation() {
     let offer = donar_tester::tamper::Offer { namespace: "urn:example:unknown".into(), major: 1, minor: 0, schema_id: 1, priority: 1 };
-    let rule = Rule { fault: Fault::AppProtocols { offers: vec![offer] }, matching: Match { payload_type: None, skip: 0 }, times: 1 };
+    let rule = Rule { fault: Fault::AppProtocols { offers: vec![offer] }, matching: Match { payload_type: None, message: None, skip: 0 }, times: 1 };
     for protocol in ["din70121", "iso15118-2", "iso15118-20"] {
         let events = session(protocol, vec![rule.clone()]);
         let answer = events.iter().find(|e| e["event"] == "rx_msg" && e["msg"] == "SupportedAppProtocolRes");
@@ -189,14 +189,17 @@ fn the_fields_of_every_response_are_reported() {
 #[test]
 fn a_field_of_a_request_can_be_changed() {
     let cases = [
-        ("din70121", 3, "payment_option", json!("Contract")),
-        ("iso15118-2", 3, "payment_option", json!("Contract")),
-        ("din70121", 3, "service_id", json!(77)),
-        ("iso15118-2", 3, "service_id", json!(77)),
-        ("iso15118-20", 6, "service_id", json!(77)),
+        ("din70121", "ServicePaymentSelectionReq", "payment_option", json!("Contract")),
+        ("iso15118-2", "ServicePaymentSelectionReq", "payment_option", json!("Contract")),
+        ("din70121", "ServicePaymentSelectionReq", "service_id", json!(77)),
+        ("iso15118-2", "ServicePaymentSelectionReq", "service_id", json!(77)),
+        ("iso15118-2", "ServicePaymentSelectionReq", "extra_service_id", json!(77)),
+        ("din70121", "ServicePaymentSelectionReq", "extra_service_id", json!(77)),
+        ("iso15118-20", "ServiceSelectionReq", "service_id", json!(77)),
     ];
-    for (protocol, skip, field, value) in cases {
-        let rule = Rule { fault: Fault::Field { field: field.into(), value }, matching: Match { payload_type: None, skip }, times: 1 };
+    for (protocol, message, field, value) in cases {
+        let matching = Match { payload_type: None, message: Some(message.into()), skip: 0 };
+        let rule = Rule { fault: Fault::Field { field: field.into(), value }, matching, times: 1 };
         let events = session(protocol, vec![rule]);
         assert!(events.iter().any(|e| e["event"] == "tx_frame" && e["fault"] == "field"), "{protocol} {field}: {events:#?}");
         assert!(events.iter().all(|e| e["event"] != "tamper_failed"), "{protocol} {field}: {events:#?}");

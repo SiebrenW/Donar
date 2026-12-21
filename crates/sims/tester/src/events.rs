@@ -26,6 +26,11 @@ impl Events {
         Arc::new(Self { started: Instant::now(), inner: Mutex::new(Inner { next: 1, log: VecDeque::new(), subscribers: Vec::new() }) })
     }
 
+    /// The most recent event of `kind`.
+    pub fn last_of(&self, kind: &str) -> Option<Value> {
+        self.inner.lock().unwrap().log.iter().rev().find(|e| e["event"] == kind).cloned()
+    }
+
     pub fn elapsed_ms(&self) -> u64 {
         self.started.elapsed().as_millis() as u64
     }

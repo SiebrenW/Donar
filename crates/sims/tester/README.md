@@ -43,7 +43,7 @@ not know it was changed.
 | `replace_payload` | `hex`: the payload behind a correct header |
 | `truncate` | `len` |
 | `app_protocols` | `offers`: a list of `{namespace, major, minor, schema_id, priority}`: a SupportedAppProtocolReq with these offers is sent instead of the frame |
-| `field` | `field`, `value`: one field of the request changed (decoded, changed, encoded again): `service_id` (a ServiceDetailReq, the selected service of a payment selection, the ISO 15118-20 ServiceSelectionReq) or `payment_option` (`"Contract"`/`"ExternalPayment"`, DIN and ISO 15118-2 payment selection) |
+| `field` | `field`, `value`: one field of the request changed (decoded, changed, encoded again): `service_id` (a ServiceDetailReq, the selected service of a payment selection, the ISO 15118-20 ServiceSelectionReq) `extra_service_id` (a second selected service in a payment selection) or `payment_option` (`"Contract"`/`"ExternalPayment"`, DIN and ISO 15118-2 payment selection) |
 | `replay` | `n`: the `n`th frame the vehicle wrote in this session (1 is the first) is sent instead: a valid message in the wrong place |
 | `session_id` | `hex` (8 bytes): the message is decoded with the protocol's codec, its SessionID changed and encoded again (DIN, ISO 15118-2, ISO 15118-20 common and DC messages) |
 

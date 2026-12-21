@@ -132,12 +132,14 @@ impl Fault {
 }
 
 /// Which outgoing frames a rule is for.
-#[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct Match {
     /// Only frames of this payload type: `0x8001` is SupportedAppProtocol and, in ISO 15118-2 and DIN, every message;
     /// in ISO 15118-20 `0x8002` is the common messages and `0x8004` the DC ones. Any frame when not set.
     pub payload_type: Option<u16>,
+    /// Only the frame of this message, as the session machine names it in `msg_tx` (`ServiceSelectionReq`).
+    pub message: Option<String>,
     /// Let this many matching frames pass first.
     pub skip: u32,
 }
@@ -254,9 +256,13 @@ impl Tamper {
             return Vec::new();
         }
         let protocol = s.protocol;
+        let message = self.events.last_of("msg_tx").and_then(|e| e["msg"].as_str().map(str::to_owned));
         let mut chosen: Option<Fault> = None;
         for active in s.rules.iter_mut() {
             if active.rule.matching.payload_type.is_some_and(|t| Some(t) != payload_type) {
+                continue;
+            }
+            if active.rule.matching.message.as_ref().is_some_and(|m| Some(m) != message.as_ref()) {
                 continue;
             }
             if active.skipped < active.rule.matching.skip {
@@ -545,7 +551,7 @@ mod tests {
     #[test]
     fn a_rule_applies_to_the_matching_frame_after_the_skipped_ones_and_then_expires() {
         let tamper = Tamper::new(Events::new());
-        tamper.add(Rule { fault: Fault::Drop, matching: Match { payload_type: Some(0x8002), skip: 1 }, times: 1 });
+        tamper.add(Rule { fault: Fault::Drop, matching: Match { payload_type: Some(0x8002), message: None, skip: 1 }, times: 1 });
         let (mut stream, mut peer) = pair(&tamper);
         let sap = frame(0x8001, &[1]);
         let (a, b, c) = (frame(0x8002, &[2]), frame(0x8002, &[3]), frame(0x8002, &[4]));

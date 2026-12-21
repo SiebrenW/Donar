@@ -227,7 +227,7 @@ pub fn response_code(protocol: Protocol, payload_type: u16, payload: &[u8]) -> O
 }
 
 /// The payload with one field of a request changed: `service_id` (a ServiceDetailReq, the selected service of a payment
-/// selection or an ISO 15118-20 ServiceSelectionReq) or `payment_option` (`"Contract"` in a payment selection).
+/// selection or an ISO 15118-20 ServiceSelectionReq), `extra_service_id` (a second selected service in a payment selection) or `payment_option` (`"Contract"` in a payment selection).
 pub fn with_field(protocol: Protocol, payload_type: u16, payload: &[u8], field: &str, value: &serde_json::Value) -> Result<Vec<u8>, String> {
     let mut work = vec![0u8; 32 * 1024];
     let mut out = vec![0u8; 16 * 1024];
@@ -245,12 +245,18 @@ pub fn with_field(protocol: Protocol, payload_type: u16, payload: &[u8], field: 
                     _ => None,
                 });
                 let mut chosen = [SelectedService { service_id: 0, parameter_set_id: None }];
+                let mut extra = [chosen[0]; 2];
                 match message.body.body_element.as_mut() {
                     Some(B::ServiceDetailReq(r)) if field == "service_id" => r.service_id = service_id.ok_or("service_id: a number")?,
                     Some(B::ServicePaymentSelectionReq(r)) if field == "service_id" => {
                         chosen[0] = r.selected_service_list.selected_service.first().copied().ok_or("no selected service")?;
                         chosen[0].service_id = service_id.ok_or("service_id: a number")?;
                         r.selected_service_list = SelectedServiceList { selected_service: &chosen };
+                    }
+                    Some(B::ServicePaymentSelectionReq(r)) if field == "extra_service_id" => {
+                        extra[0] = r.selected_service_list.selected_service.first().copied().ok_or("no selected service")?;
+                        extra[1] = SelectedService { service_id: service_id.ok_or("service_id: a number")?, parameter_set_id: None };
+                        r.selected_service_list = SelectedServiceList { selected_service: &extra };
                     }
                     Some(B::ServicePaymentSelectionReq(r)) if field == "payment_option" => r.selected_payment_option = option.ok_or("payment_option: Contract or ExternalPayment")?,
                     _ => return Err(format!("no {field} to edit in this message")),
@@ -268,12 +274,18 @@ pub fn with_field(protocol: Protocol, payload_type: u16, payload: &[u8], field: 
                     _ => None,
                 });
                 let mut chosen = [SelectedService { service_id: 0, parameter_set_id: None }];
+                let mut extra = [chosen[0]; 2];
                 match message.body.body_element.as_mut() {
                     Some(B::ServiceDetailReq(r)) if field == "service_id" => r.service_id = service_id.ok_or("service_id: a number")?,
                     Some(B::PaymentServiceSelectionReq(r)) if field == "service_id" => {
                         chosen[0] = r.selected_service_list.selected_service.first().copied().ok_or("no selected service")?;
                         chosen[0].service_id = service_id.ok_or("service_id: a number")?;
                         r.selected_service_list = SelectedServiceList { selected_service: &chosen };
+                    }
+                    Some(B::PaymentServiceSelectionReq(r)) if field == "extra_service_id" => {
+                        extra[0] = r.selected_service_list.selected_service.first().copied().ok_or("no selected service")?;
+                        extra[1] = SelectedService { service_id: service_id.ok_or("service_id: a number")?, parameter_set_id: None };
+                        r.selected_service_list = SelectedServiceList { selected_service: &extra };
                     }
                     Some(B::PaymentServiceSelectionReq(r)) if field == "payment_option" => r.selected_payment_option = option.ok_or("payment_option: Contract or ExternalPayment")?,
                     _ => return Err(format!("no {field} to edit in this message")),
