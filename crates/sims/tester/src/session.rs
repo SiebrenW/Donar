@@ -109,6 +109,16 @@ fn run(ctx: &Arc<Ctx>, settings: &Settings, target: &Target, live: &Arc<EvLive>)
     while let (Outcome::Ended(EndReason::Paused(resume)), Some(ms)) = (outcome, settings.resume_after_ms) {
         ctx.events.push("paused", json!({ "session_id": crate::events::hex(&resume.session_id), "resume_in_ms": ms }));
         std::thread::sleep(std::time::Duration::from_millis(ms.into()));
+        if settings.slac {
+            // The charger ended the logical network with the pause: the vehicle matches again before it reconnects.
+            match run_slac(ctx, settings)? {
+                evcc_core::slac::Outcome::Matched { .. } => ctx.events.push("slac", json!({ "outcome": "matched", "resumed": true })),
+                other => {
+                    ctx.events.push("slac", json!({ "outcome": format!("{other:?}"), "resumed": true }));
+                    return Err(io::Error::other(format!("slac: {other:?}")));
+                }
+            }
+        }
         outcome = attempt(ctx, ifindex, settings, target, Some(resume), None, live)?;
     }
     Ok(outcome)
