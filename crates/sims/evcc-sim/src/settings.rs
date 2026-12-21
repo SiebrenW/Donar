@@ -403,6 +403,8 @@ pub struct Settings {
     /// the inlet and the modem costs): one value for all groups, or one per group (58); see
     /// `evcc_core::slac::Config::attenuation_correction_db`. Any other number of values is no correction.
     pub slac_attenuation_correction_db: Vec<i8>,
+    /// Use an attenuation report that counts no M-Sounds (`NumSounds` 0), as a simulated modem sends it.
+    pub slac_accept_unreported_sounds: bool,
     /// Where the simulated control pilot leaves one octet per toggle (a path relative to the
     /// artifacts directory in a scenario).
     pub control_pilot_file: Option<String>,
@@ -476,6 +478,7 @@ impl Default for Settings {
             qca_modem: false,
             slac_toggles: 0,
             slac_attenuation_correction_db: Vec::new(),
+            slac_accept_unreported_sounds: false,
             control_pilot_file: None,
             control_pilot_wire: None,
             pilot_emergency_after: None,
@@ -517,6 +520,7 @@ impl Settings {
             SlacValidation::Always => evcc_core::slac::Validation::Always,
         };
         config.toggles = self.slac_toggles;
+        config.accept_unreported_sounds = self.slac_accept_unreported_sounds;
         config.attenuation_correction_db = std::array::from_fn(|g| match self.slac_attenuation_correction_db.len() {
             1 => self.slac_attenuation_correction_db[0],
             evcc_core::slac::GROUPS => self.slac_attenuation_correction_db[g],

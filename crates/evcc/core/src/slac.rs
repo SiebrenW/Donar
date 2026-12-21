@@ -87,6 +87,10 @@ pub struct Config {
     /// How long `Start` waits for the pilot to offer 5 % before the machine gives up with [`Failure::NoFivePercent`];
     /// 0 waits as long as the vehicle is plugged in (the host decides when to stop).
     pub pilot_wait_ms: u32,
+    /// Use an attenuation report that says it averaged no M-Sounds (`NumSounds` 0). The standard has the charger report the
+    /// number it measured, so a report without any is not used unless a test platform asks for it (a simulated modem
+    /// that does not count them).
+    pub accept_unreported_sounds: bool,
 }
 
 /// When the EV validates a match by control pilot toggles.
@@ -120,6 +124,7 @@ impl Config {
         toggle_state_ms: 300,
         pilot_gate: true,
         pilot_wait_ms: 0,
+        accept_unreported_sounds: false,
     };
 }
 
@@ -450,7 +455,7 @@ impl Machine {
             (
                 State::StartChars { .. } | State::Sounds { .. } | State::Collecting,
                 Message::AttenCharInd { source, run_id, num_sounds, groups },
-            ) if run_id == self.run_id && source == self.mac && num_sounds > 0 => {
+            ) if run_id == self.run_id && source == self.mac && (num_sounds > 0 || self.config.accept_unreported_sounds) => {
                 // A report from a charger that did not answer the parameter request is used too.
                 self.remember(src);
                 // The correction applies per group; the average of the corrected groups is what is compared.
